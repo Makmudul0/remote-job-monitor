@@ -6,6 +6,14 @@ import urllib.request
 API_URL = "https://remoteok.com/api"
 
 
+def clean(text):
+    # some titles come double encoded, fix them if possible
+    try:
+        return str(text).encode("latin1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return str(text)
+
+
 def fetch_jobs():
     req = urllib.request.Request(API_URL, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -20,16 +28,28 @@ def main():
 
     jobs = fetch_jobs()
     rows = []
+    seen = set()
     for job in jobs:
-        text = (str(job.get("position", "")) + " " + str(job.get("tags", ""))).lower()
+        # first item is a legal notice, not a job
+        if not job.get("id") or not job.get("position"):
+            continue
+        if job["id"] in seen:
+            continue
+        seen.add(job["id"])
+        text = " ".join([
+            str(job.get("position", "")),
+            str(job.get("company", "")),
+            " ".join(job.get("tags") or []),
+            str(job.get("description", "")),
+        ]).lower()
         if args.keyword and args.keyword.lower() not in text:
             continue
         rows.append({
             "id": job.get("id", ""),
-            "position": job.get("position", ""),
-            "company": job.get("company", ""),
-            "location": job.get("location", ""),
-            "tags": job.get("tags", ""),
+            "position": clean(job.get("position", "")),
+            "company": clean(job.get("company", "")),
+            "location": clean(job.get("location", "")),
+            "tags": "; ".join(job.get("tags") or []),
             "date": job.get("date", ""),
             "url": job.get("url", ""),
         })
